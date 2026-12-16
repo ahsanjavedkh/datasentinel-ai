@@ -1,0 +1,581 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DataSentinel Architecture Guide</title>
+<meta name="claude:search" content="An illustrated guide to the DataSentinel AI codebase, an API-to-API data integrity testing tool. It shows the pipeline from two mock REST APIs through a reusable connector and a field mapping engine, traces one product end to end, and explains every file of phases 1 to 4. Reads like a technical architecture document or code walkthrough.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=Space+Grotesk:wght@500;700&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a technical walkthrough for the project's owner, calm and exact
+   IDEA an engineering wiring diagram: one route data travels, stations labelled with their files
+   PICTURE the pipeline from mock APIs through connector and mapper to comparison, then one product traced through it
+   COLOUR ice ground, deep ink, hot pink only for the phase tags and the one defect we follow
+   TYPE Space Grotesk headings + Inter text, JetBrains Mono for code
+   LAYOUT title and one-line summary over a full-width diagram; phases as bands with file tables; phone stacks */
+:root{color-scheme:light dark;--bg:light-dark(#dff1f7,#06222e);--ink:light-dark(#06222e,#dff1f7);--panel:light-dark(#ffffff,#0b3242);--line:light-dark(#a9cbd7,#24586b);--muted:light-dark(#38545f,#a3c3ce);--pink:#ff2e7e;--pinkt:light-dark(#c2124f,#ff6fa3);--code:light-dark(#f3f9fb,#082a37)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Space Grotesk",Inter,sans-serif;letter-spacing:-.02em;line-height:1.1;margin:0}
+h1{font-size:clamp(32px,4.4vw,50px);font-weight:700;text-wrap:balance}
+h2{font-size:clamp(26px,3vw,34px);font-weight:700;margin-bottom:10px}
+h3{font-size:20px;font-weight:500;margin:26px 0 8px}
+p{margin:0 0 12px;max-width:72ch}
+a{color:var(--pinkt)}
+code,pre{font-family:"JetBrains Mono",Consolas,monospace;font-size:13.5px}
+code{background:var(--code);padding:1px 5px;border-radius:4px;overflow-wrap:anywhere}
+pre{background:var(--code);border:1px solid var(--line);border-radius:8px;padding:14px;margin:0;overflow-x:auto;line-height:1.5}
+.wrap{max-width:1240px;margin:0 auto}
+.band{padding:clamp(28px,4vw,56px) max(5vw,16px)}
+.band+.band{border-top:1px solid var(--line)}
+.alt{background:var(--panel)}
+.lede{font-size:18px;color:var(--muted);max-width:62ch;margin-top:14px}
+.tag{display:inline-block;font:500 14px "Space Grotesk",sans-serif;color:var(--pinkt);margin-bottom:6px}
+nav.scroll{display:flex;gap:6px;flex-wrap:nowrap;overflow-x:auto;padding:10px max(5vw,16px);background:var(--ink);position:relative;z-index:2}
+nav.scroll a{flex:none;color:var(--bg);text-decoration:none;font:500 15px "Space Grotesk",sans-serif;padding:8px 12px;border-radius:6px}
+nav.scroll a:hover,nav.scroll a:focus-visible{background:color-mix(in srgb,var(--bg) 18%,transparent);outline:none}
+@media(min-width:900px){nav.scroll{position:sticky;top:0}}
+.diagram{overflow-x:auto;margin-top:28px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px}
+.diagram svg{display:block;width:100%;min-width:880px;height:auto;color:var(--ink)}
+figcaption{font-size:14px;color:var(--muted);margin-top:10px}
+svg text{font-family:Inter,sans-serif;fill:currentColor}
+.bx{fill:var(--bg);stroke:currentColor;stroke-width:1.5}
+.bx.cfg{fill:var(--code)}
+.bx.next{stroke-dasharray:6 5;fill:none}
+.ln{stroke:currentColor;stroke-width:1.5;fill:none}
+.ln.cfg{stroke-dasharray:4 4}
+.t1{font:700 15px "Space Grotesk",sans-serif}
+.t2{font-size:12px;opacity:.8}
+.tp{font:500 13px "Space Grotesk",sans-serif;fill:var(--pink)}
+.al{font-size:12px}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;margin-top:18px}
+.grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-top:18px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px}
+.alt .card{background:var(--bg)}
+.card h3{margin-top:0;font-size:17px}
+.card pre{font-size:12.5px}
+table{width:100%;border-collapse:collapse;margin-top:14px;font-size:15px}
+th,td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font:500 14px "Space Grotesk",sans-serif;color:var(--muted)}
+td:first-child{white-space:nowrap}
+.tbl{overflow-x:auto}
+.diff td{background:color-mix(in srgb,var(--pink) 14%,transparent)}
+.diff td:first-child{box-shadow:inset 3px 0 var(--pink)}
+.pill{font:500 13px Inter,sans-serif;padding:1px 8px;border-radius:99px;border:1px solid var(--line);white-space:nowrap}
+.steps{counter-reset:s;list-style:none;padding:0;margin:14px 0 0;display:grid;gap:8px}
+.steps li{counter-increment:s;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:10px 14px 10px 50px;position:relative}
+.alt .steps li{background:var(--bg)}
+.steps li::before{content:counter(s);position:absolute;left:14px;top:9px;width:24px;height:24px;border-radius:50%;background:var(--ink);color:var(--bg);font:700 13px/24px "Space Grotesk",sans-serif;text-align:center}
+.note{border-left:3px solid var(--pink);padding:4px 0 4px 14px;margin:16px 0;max-width:72ch}
+footer{padding:28px max(5vw,16px);font-size:14px;color:var(--muted)}
+@media(max-width:900px){.grid3{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:700px){.grid2{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){table{font-size:13px}th,td{padding:6px 4px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:block;border:0;padding:3px 0;white-space:normal}.stack td::before{content:attr(data-l);display:block;font:500 12px "Space Grotesk",sans-serif;color:var(--muted)}.stack td:empty{display:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+
+<header class="band" id="overview">
+<div class="wrap">
+<span class="tag">DataSentinel AI · phases 1 to 8</span>
+<h1>Two APIs in, a prioritised list of real problems out</h1>
+<p class="lede">DataSentinel fetches product data from a source API and a destination API, translates both into the same shape, and compares them by SKU to catch silent corruption, then ranks every problem by business impact. The whole check also runs unattended as a pytest QA suite, and the most serious problems come with a likely cause and a suggested fix. Each phase added one station on this route.</p>
+
+<figure class="diagram">
+<svg viewBox="0 0 1120 360" role="img" aria-label="Data flows from the source and destination mock APIs through one connector each, then one field mapper each, into the comparison engine. The YAML config and .env file feed the connectors and mappers.">
+<defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker></defs>
+<text class="tp" x="130" y="22" text-anchor="middle">Phase 2</text>
+<text class="tp" x="440" y="22" text-anchor="middle">Phase 3</text>
+<text class="tp" x="740" y="22" text-anchor="middle">Phase 4</text>
+<text class="tp" x="1015" y="22" text-anchor="middle">Phases 5 and 6</text>
+
+<rect class="bx" x="20" y="40" width="220" height="90" rx="8"/>
+<text class="t1" x="36" y="68">Source shop API</text>
+<text class="t2" x="36" y="90">mock_apis/source_api.py</text>
+<text class="t2" x="36" y="110">:8001 · 12 products · API key</text>
+<rect class="bx" x="20" y="230" width="220" height="90" rx="8"/>
+<text class="t1" x="36" y="258">Marketplace API</text>
+<text class="t2" x="36" y="280">mock_apis/destination_api.py</text>
+<text class="t2" x="36" y="300">:8002 · 13 items · Bearer</text>
+
+<rect class="bx" x="340" y="40" width="200" height="90" rx="8"/>
+<text class="t1" x="356" y="68">RestApiConnector</text>
+<text class="t2" x="356" y="90">connectors/rest.py</text>
+<text class="t2" x="356" y="110">auth · paging · retries</text>
+<rect class="bx" x="340" y="230" width="200" height="90" rx="8"/>
+<text class="t1" x="356" y="258">RestApiConnector</text>
+<text class="t2" x="356" y="280">connectors/rest.py</text>
+<text class="t2" x="356" y="300">auth · next links · retries</text>
+
+<rect class="bx" x="640" y="40" width="200" height="90" rx="8"/>
+<text class="t1" x="656" y="68">FieldMapper</text>
+<text class="t2" x="656" y="90">mapping/engine.py</text>
+<text class="t2" x="656" y="110">types · transforms · SKU</text>
+<rect class="bx" x="640" y="230" width="200" height="90" rx="8"/>
+<text class="t1" x="656" y="258">FieldMapper</text>
+<text class="t2" x="656" y="280">mapping/engine.py</text>
+<text class="t2" x="656" y="300">types · transforms · SKU</text>
+
+<rect class="bx" x="930" y="125" width="170" height="110" rx="8"/>
+<text class="t1" x="946" y="153">Compare + rules</text>
+<text class="t2" x="946" y="175">match by SKU, diff</text>
+<text class="t2" x="946" y="195">severity, PASS/FAIL</text>
+<text class="t2" x="946" y="215">→ JSON QA report</text>
+
+<rect class="bx cfg" x="340" y="155" width="500" height="50" rx="8"/>
+<text class="t1" x="590" y="178" text-anchor="middle">YAML config + .env  →  config.loader</text>
+<text class="t2" x="590" y="196" text-anchor="middle">Phase 1 · endpoints, auth env var names, paging, mapping rules</text>
+<line class="ln cfg" x1="440" y1="155" x2="440" y2="132" marker-end="url(#ar)"/>
+<line class="ln cfg" x1="440" y1="205" x2="440" y2="228" marker-end="url(#ar)"/>
+<line class="ln cfg" x1="740" y1="155" x2="740" y2="132" marker-end="url(#ar)"/>
+<line class="ln cfg" x1="740" y1="205" x2="740" y2="228" marker-end="url(#ar)"/>
+
+<line class="ln" x1="340" y1="68" x2="242" y2="68" marker-end="url(#ar)"/>
+<text class="al" x="291" y="60" text-anchor="middle">GET + key</text>
+<line class="ln" x1="240" y1="104" x2="338" y2="104" marker-end="url(#ar)"/>
+<text class="al" x="291" y="122" text-anchor="middle">JSON pages</text>
+<line class="ln" x1="340" y1="258" x2="242" y2="258" marker-end="url(#ar)"/>
+<text class="al" x="291" y="250" text-anchor="middle">GET + token</text>
+<line class="ln" x1="240" y1="294" x2="338" y2="294" marker-end="url(#ar)"/>
+<text class="al" x="291" y="312" text-anchor="middle">JSON pages</text>
+
+<line class="ln" x1="540" y1="85" x2="638" y2="85" marker-end="url(#ar)"/>
+<text class="al" x="590" y="77" text-anchor="middle">raw records</text>
+<line class="ln" x1="540" y1="275" x2="638" y2="275" marker-end="url(#ar)"/>
+<text class="al" x="590" y="267" text-anchor="middle">raw records</text>
+
+<path class="ln" d="M840 85 C890 85 885 165 928 168" marker-end="url(#ar)"/>
+<path class="ln" d="M840 275 C890 275 885 195 928 192" marker-end="url(#ar)"/>
+<text class="al" x="872" y="74" text-anchor="middle">canonical</text>
+<text class="al" x="872" y="298" text-anchor="middle">canonical</text>
+</svg>
+<figcaption>Solid arrows carry data; dashed arrows carry configuration. Each API gets its own connector and mapper, built from the same code with different settings. The comparison engine receives both canonical lists, the rules engine ranks each finding, and a QA report is written to <code>reports/</code>.</figcaption>
+</figure>
+</div>
+</header>
+
+<nav class="scroll" aria-label="Sections">
+<a href="#journey">One product's journey</a><a href="#phase1">Phase 1</a><a href="#phase2">Phase 2</a><a href="#phase3">Phase 3</a><a href="#phase4">Phase 4</a><a href="#phase5">Phase 5</a><a href="#phase6">Phase 6</a><a href="#phase7">Phase 7</a><a href="#phase8">Phase 8</a><a href="#tests">Tests</a><a href="#tooling">Tools and commands</a><a href="#reading">Reading order</a>
+</nav>
+
+<section class="band alt" id="journey">
+<div class="wrap">
+<h2>Follow SKU-1002 through the whole route</h2>
+<p>The quickest way to understand the architecture is to watch one product travel it. The Bluetooth Speaker exists in both APIs, but the marketplace copy has a wrong price, injected on purpose in <code>mock_apis/data.py</code>.</p>
+<div class="grid2">
+<div class="card"><h3>1. Source API sends (flat shape)</h3>
+<pre>{"sku": "SKU-1002",
+ "name": "Bluetooth Speaker",
+ "price": 89.5,
+ "currency": "EUR",
+ "stock": 40,
+ "brand": "Sonora",
+ "category": "Electronics/Audio",
+ "variants": []}</pre></div>
+<div class="card"><h3>2. Marketplace API sends (nested shape)</h3>
+<pre>{"product_code": "SKU-1002",
+ "title": "Bluetooth Speaker",
+ "pricing": {"amount": "98.50", "currency": "EUR"},
+ "inventory": {"quantity": 40},
+ "manufacturer": "Sonora",
+ "category_path": "Electronics > Audio",
+ "options": []}</pre></div>
+</div>
+<p style="margin-top:18px">The connector fetches both pages exactly as sent. Then the mapper reads the <code>mapping:</code> section of the YAML: source <code>price</code> lives at <code>price</code>, destination price lives at <code>pricing.amount</code> and arrives as a string. Both become exact decimals. The source category <code>Electronics/Audio</code> is rewritten to <code>Electronics &gt; Audio</code> so the two spellings line up.</p>
+<div class="tbl"><table class="stack">
+<thead><tr><th>Canonical field</th><th>From source</th><th>From marketplace</th><th>Same?</th></tr></thead>
+<tbody>
+<tr><td>sku</td><td>SKU-1002</td><td>SKU-1002</td><td>yes</td></tr>
+<tr><td>name</td><td>Bluetooth Speaker</td><td>Bluetooth Speaker</td><td>yes</td></tr>
+<tr class="diff"><td>price</td><td>89.5 (Decimal)</td><td>98.50 (Decimal)</td><td><strong>no: Phase 5 reports <span class="pill">value_mismatch</span></strong></td></tr>
+<tr><td>currency</td><td>EUR</td><td>EUR</td><td>yes</td></tr>
+<tr><td>stock</td><td>40</td><td>40</td><td>yes</td></tr>
+<tr><td>brand</td><td>Sonora</td><td>Sonora</td><td>yes</td></tr>
+<tr><td>category</td><td>Electronics &gt; Audio</td><td>Electronics &gt; Audio</td><td>yes</td></tr>
+</tbody></table></div>
+<p class="note">That is the whole idea of the project: without the mapping step, every field would look different because the shapes differ. With it, only the real defect (89.50 became 98.50) is left. Phase 5 turns that row into a finding: <code>SKU-1002 value_mismatch price source=89.5 destination=98.50</code>.</p>
+</div>
+</section>
+
+<section class="band" id="phase1">
+<div class="wrap">
+<span class="tag">Phase 1 · foundation</span>
+<h2>Settings, safe logging and a strict config file</h2>
+<p>Phase 1 built the parts every later phase leans on: where settings come from, how secrets stay out of logs, and how the YAML file is checked before anything runs. Two rules started here and still hold: credentials only ever live in environment variables, and a typo in the YAML fails immediately instead of being ignored.</p>
+<div class="grid3">
+<div class="card"><h3>.env (secret values)</h3><p><code>SOURCE_API_KEY=src-…</code><br>Git-ignored. Holds the real keys and tokens.</p></div>
+<div class="card"><h3>YAML (names only)</h3><p><code>token_env: SOURCE_API_KEY</code><br>Says which variable holds the secret, never the secret itself.</p></div>
+<div class="card"><h3>Connector (reads at runtime)</h3><p>Looks up the named variable when it starts. If it is missing, it stops before sending any request.</p></div>
+</div>
+<div class="tbl"><table class="stack">
+<thead><tr><th>File</th><th>What it does</th><th>Worth knowing</th></tr></thead>
+<tbody>
+<tr><td><code>pyproject.toml</code></td><td>Package name, dependencies (FastAPI, HTTPX, Pydantic, PyYAML), dev tools (pytest, ruff), and the <code>datasentinel</code> and <code>datasentinel-mocks</code> commands.</td><td><code>pip install -e ".[dev]"</code> reads this file.</td></tr>
+<tr><td><code>.env.example</code> / <code>.env</code></td><td>Template and real copy of runtime settings and API credentials.</td><td><code>.env</code> is never committed.</td></tr>
+<tr><td><code>.gitignore</code></td><td>Keeps <code>.env</code>, virtual environments, caches and generated reports out of Git.</td><td></td></tr>
+<tr><td><code>config/datasentinel.example.yaml</code></td><td>The run configuration: project, both APIs (URL, path, auth, paging, retries) and the field mapping.</td><td>The one file you edit to point DataSentinel at real APIs.</td></tr>
+<tr><td><code>src/datasentinel/__init__.py</code></td><td>Marks the package and holds the version number.</td><td></td></tr>
+<tr><td><code>src/datasentinel/__main__.py</code></td><td>The command line: <code>check-config</code>, <code>fetch</code> and <code>map</code>. Loads <code>.env</code> first.</td><td>The entry point for everything you run by hand.</td></tr>
+<tr><td><code>core/settings.py</code></td><td>Reads <code>DATASENTINEL_*</code> variables (log level, config path, reports folder, timeout) into a validated <code>Settings</code> object.</td><td>Non-secret knobs only.</td></tr>
+<tr><td><code>core/logging.py</code></td><td>Sets up logging and masks anything that looks like a token, API key, password or <code>user:pass@</code> URL, including inside error tracebacks.</td><td>A safety net in case a secret is ever logged by mistake.</td></tr>
+<tr><td><code>config/models.py</code></td><td>Pydantic models describing the YAML: <code>AuthConfig</code>, <code>ApiEndpointConfig</code>, <code>PaginationConfig</code>, <code>RetryConfig</code> and (Phase 4) the mapping models.</td><td>Unknown keys are rejected, so <code>base_ulr</code> fails loudly.</td></tr>
+<tr><td><code>config/loader.py</code></td><td>Reads the YAML file and validates it into a <code>DataSentinelConfig</code>, or raises a clear <code>ConfigError</code>.</td><td></td></tr>
+</tbody></table></div>
+</div>
+</section>
+
+<section class="band alt" id="phase2">
+<div class="wrap">
+<span class="tag">Phase 2 · test bench</span>
+<h2>Two fake APIs that disagree on purpose</h2>
+<p>To test a data integrity tool you need two systems whose differences you know in advance. Phase 2 built them with FastAPI. They differ in login method, paging style and data shape, like real integrations do, and the marketplace copy carries 12 deliberate defects.</p>
+<div class="tbl"><table class="stack">
+<thead><tr><th></th><th>Source shop</th><th>Marketplace</th></tr></thead>
+<tbody>
+<tr><td>Address</td><td><code>127.0.0.1:8001/products</code></td><td><code>127.0.0.1:8002/api/v1/items</code></td></tr>
+<tr><td>Login</td><td><code>X-API-Key</code> header</td><td><code>Authorization: Bearer</code></td></tr>
+<tr><td>Paging</td><td><code>page</code> and <code>page_size</code></td><td><code>offset</code>, <code>limit</code> and a <code>links.next</code> URL</td></tr>
+<tr><td>Shape</td><td>flat: <code>price</code>, <code>stock</code></td><td>nested: <code>pricing.amount</code>, <code>inventory.quantity</code></td></tr>
+<tr><td>Records</td><td>12 products, all correct</td><td>13 items: one missing, one duplicated, one extra</td></tr>
+</tbody></table></div>
+<h3>The 12 injected defects (the answer key)</h3>
+<div class="tbl"><table class="stack">
+<thead><tr><th>SKU</th><th>Defect</th><th>Reported as (Phase 5)</th></tr></thead>
+<tbody>
+<tr><td>SKU-1001</td><td>White variant stock 15 → 0</td><td><span class="pill">value_mismatch</span> on the variant</td></tr>
+<tr><td>SKU-1002</td><td>Price 89.50 → 98.50</td><td><span class="pill">value_mismatch</span></td></tr>
+<tr><td>SKU-1003</td><td>Size 44 variant missing</td><td><span class="pill">missing_variant</span></td></tr>
+<tr><td>SKU-1004</td><td>Stock 60 → 6</td><td><span class="pill">value_mismatch</span></td></tr>
+<tr><td>SKU-1005</td><td>Brand "BrewMaster" → "Brew Master"</td><td><span class="pill">value_mismatch</span></td></tr>
+<tr><td>SKU-1006</td><td>Category Lighting → Furniture</td><td><span class="pill">value_mismatch</span></td></tr>
+<tr><td>SKU-1008</td><td>Price is null</td><td><span class="pill">null_value</span></td></tr>
+<tr><td>SKU-1009</td><td>Stock sent as text "100"</td><td><span class="pill">type_mismatch</span></td></tr>
+<tr><td>SKU-1010</td><td>Missing from marketplace</td><td><span class="pill">missing_in_destination</span></td></tr>
+<tr><td>SKU-1011</td><td>Listed twice, second at 12.00</td><td><span class="pill">duplicate_sku</span> + <span class="pill">value_mismatch</span> on the copy</td></tr>
+<tr><td>SKU-1012</td><td>SKU has a trailing space</td><td><span class="pill">sku_format_mismatch</span></td></tr>
+<tr><td>SKU-9999</td><td>Exists only in marketplace</td><td><span class="pill">unexpected_in_destination</span></td></tr>
+</tbody></table></div>
+<p style="margin-top:12px"><code>SKU-1007</code> is the control product with no defects, and <code>SKU-1012</code> has stock 0 to prove zero is never mistaken for missing.</p>
+<div class="tbl"><table class="stack">
+<thead><tr><th>File</th><th>What it does</th></tr></thead>
+<tbody>
+<tr><td><code>mock_apis/data.py</code></td><td>The seed catalogue, the translation into the marketplace shape, the defects, and <code>SCENARIOS</code>, the answer key tests check against.</td></tr>
+<tr><td><code>mock_apis/source_api.py</code></td><td>Builds the source FastAPI app: <code>/products</code>, <code>/health</code>, and <code>/</code> redirecting to <code>/docs</code>.</td></tr>
+<tr><td><code>mock_apis/destination_api.py</code></td><td>Builds the marketplace app: <code>/api/v1/items</code> with offset paging and an absolute next link.</td></tr>
+<tr><td><code>mock_apis/auth.py</code></td><td>Login checks for both apps. Constant-time comparison; a wrong key gets 401 without echoing the secret.</td></tr>
+<tr><td><code>mock_apis/faults.py</code></td><td>Optional outages: slow responses, or 429/5xx errors for the first N requests, to test retries.</td></tr>
+<tr><td><code>mock_apis/__main__.py</code></td><td>Starts one or both servers on 127.0.0.1 with keys from <code>.env</code>. Flags: <code>--delay</code>, <code>--fail-first-n</code>, <code>--fail-status</code>.</td></tr>
+</tbody></table></div>
+</div>
+</section>
+
+<section class="band" id="phase3">
+<div class="wrap">
+<span class="tag">Phase 3 · transport</span>
+<h2>One connector that can talk to any REST API</h2>
+<p>The connector's only job is to get every product record out of an API, reliably and safely, and hand them over unchanged. It never fixes or de-duplicates data, because corrupted data is exactly what DataSentinel needs to see. Everything about a specific API (URL, login, paging style) comes from the YAML, so the same code serves both mocks and, later, real systems.</p>
+<h3>What happens on every request</h3>
+<div class="tbl"><table class="stack">
+<thead><tr><th>What came back</th><th>What the connector does</th></tr></thead>
+<tbody>
+<tr><td>200 OK</td><td>Reads JSON, finds the product list at <code>items_path</code>, asks the paging strategy for the next request.</td></tr>
+<tr><td>Timeout or connection error</td><td>Waits 0.5 s, then 1 s, 2 s… and retries, up to <code>max_attempts</code>.</td></tr>
+<tr><td>429 Too Many Requests</td><td>Waits as long as the server's <code>Retry-After</code> says (capped), then retries.</td></tr>
+<tr><td>500, 502, 503, 504</td><td>Backs off and retries.</td></tr>
+<tr><td>401 or 403</td><td>Stops at once with <code>AuthenticationError</code>: retrying a wrong key never helps.</td></tr>
+<tr><td>Other 4xx, or a redirect</td><td>Stops with <code>HTTPStatusError</code>.</td></tr>
+<tr><td>Not JSON, or no product list</td><td>Stops with <code>InvalidResponseError</code>.</td></tr>
+<tr><td>Next link to another host, a loop, or too many pages</td><td>Stops with <code>PaginationError</code>, so credentials never go to a stranger.</td></tr>
+</tbody></table></div>
+<div class="tbl"><table class="stack">
+<thead><tr><th>File</th><th>What it does</th></tr></thead>
+<tbody>
+<tr><td><code>connectors/rest.py</code></td><td><code>RestApiConnector</code>: walks the pages, retries, applies timeouts, checks each response. Returns a <code>FetchResult</code> (items, pages, requests, time).</td></tr>
+<tr><td><code>connectors/auth.py</code></td><td>Turns the YAML auth block into a login for each request (none, API key, Bearer, Basic) using the named environment variables. Never prints the secret.</td></tr>
+<tr><td><code>connectors/pagination.py</code></td><td>Four paging strategies: none, page number, offset, next link. Each one says "here is the next request" or "done".</td></tr>
+<tr><td><code>connectors/errors.py</code></td><td>The error types above, plus <code>safe_url()</code> which strips query strings and passwords from URLs before they appear in messages.</td></tr>
+<tr><td><code>connectors/__init__.py</code></td><td>Re-exports the connector and errors so other code imports from one place.</td></tr>
+<tr><td><code>core/json_path.py</code></td><td><code>get_path(data, "links.next")</code>: looks up a value in nested JSON by a dotted path. Used by the connector and the mapper.</td></tr>
+</tbody></table></div>
+</div>
+</section>
+
+<section class="band alt" id="phase4">
+<div class="wrap">
+<span class="tag">Phase 4 · translation</span>
+<h2>Every record becomes the same canonical product</h2>
+<p>The mapper reads each raw record and produces a <code>CanonicalProduct</code>: a SKU used for matching, plus named fields such as price, stock and brand. Each field keeps three things: the <strong>raw</strong> value exactly as sent, the <strong>converted</strong> value, and a <strong>status</strong>. That way problems are reported, never silently repaired.</p>
+<h3>How one field gets its status</h3>
+<ol class="steps">
+<li>Look up the field's <code>path</code>. Not there → <span class="pill">missing</span> (or skipped if the field is marked <code>required: false</code>).</li>
+<li>Value is <code>null</code> → <span class="pill">null</span>.</li>
+<li>Convert to the canonical type: text, whole number, exact decimal, true/false or object. Prices use <code>Decimal</code>, so 89.5 and "89.50" compare equal.</li>
+<li>The API sent a different JSON type than expected (<code>raw_type</code>) → <span class="pill">type_mismatch</span>, keeping the converted value when possible: <code>"100"</code> becomes 100 but is flagged.</li>
+<li>Right type but unreadable, like <code>"abc"</code> as a price → <span class="pill">invalid</span>.</li>
+<li>Otherwise <span class="pill">ok</span>. Text fields then get their clean-ups (<code>strip</code>, <code>upper</code>, <code>replace</code>…).</li>
+</ol>
+<p class="note">The SKU is trimmed and upper-cased for matching, so <code>"SKU-1012 "</code> still finds its partner, but the raw SKU is kept so Phase 5 can still report the stray space. A record with no usable SKU is listed as unmappable, never dropped.</p>
+<div class="tbl"><table class="stack">
+<thead><tr><th>File</th><th>What it does</th></tr></thead>
+<tbody>
+<tr><td><code>mapping/engine.py</code></td><td><code>FieldMapper</code>: one per API, built from its mapping rules. Turns a list of raw records into a <code>MappingResult</code>. Pure and deterministic: no network, no AI.</td></tr>
+<tr><td><code>mapping/models.py</code></td><td>The shared format: <code>FieldValue</code>, <code>CanonicalVariant</code>, <code>CanonicalProduct</code>, <code>UnmappableRecord</code>, <code>MappingResult</code>, each with JSON export.</td></tr>
+<tr><td><code>mapping/types.py</code></td><td>The status rules above: type checks, conversions and the <code>FieldStatus</code> values.</td></tr>
+<tr><td><code>mapping/transforms.py</code></td><td>Named text clean-ups: <code>strip</code>, <code>lower</code>, <code>upper</code>, <code>collapse_whitespace</code>, <code>replace</code>. Formatting only, never meaning.</td></tr>
+<tr><td><code>config/models.py</code> (mapping part)</td><td><code>FieldSpec</code>, <code>KeySpec</code>, <code>SideMapping</code>, <code>MappingConfig</code>. Rejects a mapping where the two sides map different fields.</td></tr>
+</tbody></table></div>
+
+</div>
+</section>
+
+<section class="band" id="phase5">
+<div class="wrap">
+<span class="tag">Phase 5 · comparison</span>
+<h2>Pair products by SKU and list every real difference</h2>
+<p>The comparison engine takes the two canonical lists from Phase 4 and works like a careful stock checker with two printouts side by side. It is plain, exact code: no AI, no guessing, and the same input always gives the same report.</p>
+<h3>Three passes</h3>
+<ol class="steps">
+<li><strong>Identity.</strong> Which SKUs exist on only one side (<span class="pill">missing_in_destination</span>, <span class="pill">unexpected_in_destination</span>), which appear twice (<span class="pill">duplicate_sku</span>), which only match after clean-up (<span class="pill">sku_format_mismatch</span>), and which records had no SKU at all (<span class="pill">unmappable_record</span>).</li>
+<li><strong>Quality.</strong> Every field Phase 4 flagged becomes a finding: <span class="pill">null_value</span>, <span class="pill">missing_field</span>, <span class="pill">type_mismatch</span>, <span class="pill">invalid_value</span>, plus <span class="pill">variant_structure</span> when the variant list itself is broken.</li>
+<li><strong>Values.</strong> For each matched pair, every field is compared exactly (prices as <code>Decimal</code>), then variants are paired by their own SKU: <span class="pill">value_mismatch</span>, <span class="pill">missing_variant</span>, <span class="pill">unexpected_variant</span>. A duplicate copy is compared too, so its wrong price is not hidden.</li>
+</ol>
+<p class="note">On the seed data the engine finds exactly 13 discrepancies, one per injected defect plus the duplicate's wrong price, and reports <code>SKU-1007</code> as clean. A test checks this answer key on every run.</p>
+<h3>Settings (optional <code>comparison:</code> block in the YAML)</h3>
+<div class="tbl"><table class="stack">
+<thead><tr><th>Key</th><th>Meaning</th></tr></thead>
+<tbody>
+<tr><td><code>decimal_tolerance</code></td><td>Allowed numeric difference, e.g. <code>0.01</code> for rounding. Default 0 (exact).</td></tr>
+<tr><td><code>case_insensitive_fields</code></td><td>Fields where "Nike" and "NIKE" count as equal.</td></tr>
+<tr><td><code>ignore_fields</code></td><td>Fields to leave out completely.</td></tr>
+<tr><td><code>compare_variants</code></td><td>Turn variant checks on or off.</td></tr>
+</tbody></table></div>
+<div class="tbl"><table class="stack">
+<thead><tr><th>File</th><th>What it does</th></tr></thead>
+<tbody>
+<tr><td><code>comparison/engine.py</code></td><td><code>ComparisonEngine</code>: the three passes above. Input: two <code>MappingResult</code>s. Output: a <code>ComparisonResult</code>.</td></tr>
+<tr><td><code>comparison/models.py</code></td><td><code>Discrepancy</code> (type, SKU, side, field, both values, record positions), <code>DiscrepancyType</code>, <code>Side</code>, and <code>ComparisonResult</code> with its summary counts.</td></tr>
+<tr><td><code>pipeline.py</code></td><td><code>run_pipeline()</code>: fetch both APIs, map both, compare. One function shared by the CLI, the tests and later the dashboard.</td></tr>
+<tr><td><code>reporting/qa_report.py</code></td><td>Builds the JSON QA report (time, project, safe URLs, settings, summary, findings), writes it to <code>reports/comparison-YYYYMMDD-HHMMSS.json</code>, and renders the text summary. Never contains credentials.</td></tr>
+<tr><td><code>config/models.py</code> (comparison part)</td><td><code>ComparisonConfig</code>; rejects settings that name a field the mapping does not know.</td></tr>
+<tr><td><code>__main__.py</code></td><td>New <code>compare</code> command with <code>--output</code>, <code>--no-save</code> and <code>--fail-on-discrepancy</code> (exit code 3, for CI).</td></tr>
+</tbody></table></div>
+</div>
+</section>
+
+<section class="band alt" id="phase6">
+<div class="wrap">
+<span class="tag">Phase 6 · business rules</span>
+<h2>Decide which problems matter most</h2>
+<p>Phase 5 says <em>what</em> is different. Phase 6 says <em>how bad</em> it is for the business. Each finding gets one of five severity levels, and the run gets a single PASS or FAIL verdict. Like the comparison, this is plain rule-checking code with no AI.</p>
+<h3>How a finding gets its severity</h3>
+<ol class="steps">
+<li>The rules in the YAML <code>rules:</code> section are checked from top to bottom. The <strong>first rule whose conditions all hold decides</strong>, and its name is written next to the finding.</li>
+<li>If no rule matches, the <strong>default for that problem type</strong> is used: a product missing from the marketplace is <span class="pill">critical</span>, a stray space in a SKU is <span class="pill">low</span>. A project can override these with <code>type_severity</code>.</li>
+<li>A rule with <code>suppress: true</code> marks a <strong>known, accepted issue</strong>. It stays in the report as "accepted" but does not count towards the verdict.</li>
+<li>The <strong>quality gate</strong>: if any counted finding is at or above <code>fail_on</code> (default <span class="pill">high</span>), the verdict is FAIL. With <code>--fail-on</code> the command also exits with code 3, so an automated pipeline can stop.</li>
+</ol>
+<h3>What a rule can check</h3>
+<div class="tbl"><table class="stack">
+<thead><tr><th>Condition</th><th>Matches when</th></tr></thead>
+<tbody>
+<tr><td><code>types</code>, <code>fields</code></td><td>The problem type or field is in the list, e.g. <code>fields: [price]</code>.</td></tr>
+<tr><td><code>skus</code></td><td>The SKU matches a pattern such as <code>SKU-10*</code>.</td></tr>
+<tr><td><code>level</code></td><td>Only product-level or only variant-level findings.</td></tr>
+<tr><td><code>min_pct_diff</code>, <code>max_pct_diff</code></td><td>The difference as a percentage of the shop's value, e.g. "more than 5% off".</td></tr>
+<tr><td><code>min_abs_diff</code>, <code>max_abs_diff</code></td><td>The plain difference, e.g. "more than 10 units".</td></tr>
+<tr><td><code>became_zero</code></td><td>The shop has stock but the marketplace shows 0.</td></tr>
+</tbody></table></div>
+<h3>The example rules on the test data</h3>
+<div class="tbl"><table class="stack">
+<thead><tr><th>Severity</th><th>Findings</th><th>Why</th></tr></thead>
+<tbody>
+<tr><td><span class="pill">critical</span> 4</td><td>SKU-1001, 1002, 1010, 1011 (price)</td><td>Variant shown sold out; prices 10% and 20% wrong; product missing.</td></tr>
+<tr><td><span class="pill">high</span> 4</td><td>SKU-1003, 1004, 1008, 1011 (duplicate)</td><td>Size missing; stock wrong; price empty; listed twice.</td></tr>
+<tr><td><span class="pill">medium</span> 3</td><td>SKU-1006, 1009, 9999</td><td>Wrong category; stock sent as text; unknown extra listing.</td></tr>
+<tr><td><span class="pill">low</span> 2</td><td>SKU-1005, 1012</td><td>Brand spelling; stray space in the SKU.</td></tr>
+</tbody></table></div>
+<p class="note">Verdict: FAIL, because 8 findings are high or worse. The report ends with a "Fix first" list of the most severe products: SKU-1001, SKU-1002, SKU-1010 and SKU-1011.</p>
+<div class="tbl"><table class="stack">
+<thead><tr><th>File</th><th>What it does</th></tr></thead>
+<tbody>
+<tr><td><code>rules/engine.py</code></td><td><code>RulesEngine</code>: checks each finding against the rules in order and labels it. It never adds, removes or changes findings.</td></tr>
+<tr><td><code>rules/models.py</code></td><td>The built-in default severity per problem type, <code>ClassifiedDiscrepancy</code> (finding + severity + deciding rule + reason) and <code>RulesResult</code> (counts, verdict, "blocking" findings).</td></tr>
+<tr><td><code>core/enums.py</code></td><td>The shared word lists: the 13 problem types and the 5 severity levels, used by the config, comparison and rules code.</td></tr>
+<tr><td><code>config/models.py</code> (rules part)</td><td><code>RuleConfig</code> and <code>RulesConfig</code>; rejects rules without a severity, unknown fields, impossible ranges and duplicate names.</td></tr>
+<tr><td><code>pipeline.py</code>, <code>reporting/qa_report.py</code>, <code>__main__.py</code></td><td>The run now ends with classification; the report shows severity, the deciding rule, counts per level, the verdict and "Fix first"; <code>compare --fail-on</code> enforces the gate.</td></tr>
+</tbody></table></div>
+</div>
+</section>
+
+<section class="band" id="phase7">
+<div class="wrap">
+<span class="tag">Phase 7 · automation</span>
+<h2>Turn every check into a test a pipeline can act on</h2>
+<p>Phases 1 to 6 built an inspector that a person runs and reads. Phase 7 makes it run unattended: the results become standard pytest test cases with a pass/fail exit code and a JUnit report, so a CI pipeline can block a bad release or sync on its own.</p>
+<h3>Two kinds of automated tests</h3>
+<div class="tbl"><table class="stack">
+<thead><tr><th></th><th><code>pytest</code> (tests/)</th><th><code>datasentinel qa</code> (qa_suite/)</th></tr></thead>
+<tbody>
+<tr><td>Checks</td><td>DataSentinel's own code</td><td><strong>Your data</strong> in the configured APIs</td></tr>
+<tr><td>Needs real APIs</td><td>No: end-to-end tests start their own mock servers</td><td>Yes: the ones in the YAML</td></tr>
+<tr><td>Fails when</td><td>The code has a bug</td><td>The data breaks the business rules</td></tr>
+</tbody></table></div>
+<h3>What <code>datasentinel qa</code> checks</h3>
+<ol class="steps">
+<li>Both APIs returned products, and every record has a usable SKU.</li>
+<li>The quality gate from Phase 6 passes.</li>
+<li><strong>One test per product</strong>, e.g. <code>test_product[SKU-1002]</code>. It fails when that product has an issue at or above <code>fail_on</code>. Lower and accepted issues are attached to the test in the report but do not fail it.</li>
+</ol>
+<p class="note">On the test data: 17 checks, 8 failed (the gate plus SKU-1001, 1002, 1003, 1004, 1008, 1010, 1011), 9 passed. Exit code 3 means "the data failed", 1 means "the run itself failed" (API down, wrong key), 0 means all clear.</p>
+<h3>End-to-end scenarios (fire drills)</h3>
+<p>Each scenario starts real mock servers on free ports with chosen defects or faults, then runs the real commands:</p>
+<div class="tbl"><table class="stack">
+<thead><tr><th>Scenario</th><th>Expected result</th></tr></thead>
+<tbody>
+<tr><td>Perfect sync, no defects</td><td>PASS, 12 clean products, exit 0</td></tr>
+<tr><td>Full buggy sync</td><td>FAIL, 13 discrepancies, exit 3</td></tr>
+<tr><td>Each of the 12 defects on its own</td><td>Exactly that finding, with its expected severity and verdict</td></tr>
+<tr><td>Server errors 500 / 503, rate limit 429</td><td>Retries, then finishes normally</td></tr>
+<tr><td>Outage that does not end, slow API, API unreachable</td><td>Stops with a clear error, exit 1</td></tr>
+<tr><td>Wrong or missing key</td><td>Clear error, exit 1, key never printed</td></tr>
+</tbody></table></div>
+<div class="tbl"><table class="stack">
+<thead><tr><th>File</th><th>What it does</th></tr></thead>
+<tbody>
+<tr><td><code>qa_suite/test_data_integrity.py</code></td><td>The data checks above, written as pytest tests.</td></tr>
+<tr><td><code>qa_suite/session.py</code></td><td>Runs the pipeline once per test session and shares the result; stores connection errors so tests report them clearly.</td></tr>
+<tr><td><code>qa_suite/conftest.py</code></td><td>The <code>--ds-config</code> option and one test case per product SKU.</td></tr>
+<tr><td><code>__main__.py</code></td><td>New <code>qa</code> command: runs the suite, writes <code>reports/qa-*.xml</code> (JUnit) and the JSON report, maps results to exit codes.</td></tr>
+<tr><td><code>mock_apis/data.py</code>, <code>__main__.py</code></td><td>Each of the 12 defects can be switched on or off: <code>--defects none</code> serves a perfect copy.</td></tr>
+<tr><td><code>mock_apis/server.py</code></td><td>Starts a mock API in the background on a free port, so tests never clash with servers you are running.</td></tr>
+</tbody></table></div>
+</div>
+</section>
+
+<section class="band alt" id="phase8">
+<div class="wrap">
+<span class="tag">Phase 8 · investigation</span>
+<h2>Say why it probably happened and what to do next</h2>
+<p>Phases 5 to 7 tell you <em>what</em> is wrong and how much it matters. Phase 8 adds the next question an engineer asks: <em>why</em>, and what should I check first? <code>datasentinel investigate</code> runs the normal comparison, then writes a likely cause, a suggested fix and a few checks for each serious product.</p>
+<p class="note"><strong>AI only explains.</strong> Finding the differences and grading them stays deterministic. Investigation never changes a finding, a severity or the PASS/FAIL verdict, and a test checks exactly that.</p>
+<h3>How it works</h3>
+<ol class="steps">
+<li><strong>Pick the products.</strong> Only active findings at or above <code>min_severity</code> (default high), grouped by SKU, most severe first, at most <code>max_products</code> (default 10). On the test data: SKU-1001, 1002, 1010, 1011 (critical), then 1003, 1004, 1008 (high).</li>
+<li><strong>Choose who explains.</strong> If the environment variable named in <code>api_key_env</code> (default <code>ANTHROPIC_API_KEY</code>) is set, Claude. Otherwise the built-in <strong>playbook</strong>: offline explanations for every kind of finding, needing no key and sending nothing anywhere.</li>
+<li><strong>Ask once per product.</strong> Claude receives that product's findings and records only, and must answer in a fixed JSON shape: likely cause, suggested fix, checks, confidence. The answer is validated before it is used.</li>
+<li><strong>Never get stuck.</strong> If Claude fails for one product (rate limit, timeout, refusal, unreadable answer), that product gets the playbook explanation with a note. After a bad key, an unknown model or no network, Claude is not called again in that run.</li>
+</ol>
+<div class="tbl"><table class="stack">
+<thead><tr><th></th><th>Claude</th><th>Playbook</th></tr></thead>
+<tbody>
+<tr><td>Needs</td><td>An API key in <code>.env</code>, or <code>ant auth login</code></td><td>Nothing</td></tr>
+<tr><td>Explains from</td><td>The actual values on both sides</td><td>The usual causes of that kind of finding</td></tr>
+<tr><td>Confidence</td><td>low / medium / high, as Claude judges it</td><td>Always low</td></tr>
+<tr><td>Cost</td><td>One API call per product, capped by <code>max_products</code></td><td>Free</td></tr>
+</tbody></table></div>
+<h3>What leaves the machine</h3>
+<p>Only for Claude, and only API names, SKUs, field values and the findings for the selected products. Never URLs, headers, keys or the configuration. Product text is fenced and labelled as data, so a product description that says "ignore your instructions" is analysed, not obeyed.</p>
+<div class="tbl"><table class="stack">
+<thead><tr><th>File</th><th>What it does</th></tr></thead>
+<tbody>
+<tr><td><code>investigation/engine.py</code></td><td>Picks the products, chooses Claude or the playbook, falls back per product.</td></tr>
+<tr><td><code>investigation/claude.py</code></td><td>One Claude API call per product (model <code>claude-opus-5-5</code>), JSON answer format, every error type handled.</td></tr>
+<tr><td><code>investigation/prompt.py</code></td><td>The instructions and the product evidence sent to Claude, long text shortened.</td></tr>
+<tr><td><code>investigation/playbook.py</code></td><td>Offline causes, fixes and checks for each of the 13 finding types, with extra detail for price and stock.</td></tr>
+<tr><td><code>investigation/models.py</code></td><td>The answer shape (<code>Explanation</code>) and the report section.</td></tr>
+<tr><td><code>__main__.py</code>, <code>reporting/qa_report.py</code></td><td>New <code>investigate</code> command; explanations printed and saved under <code>investigations</code> in the JSON report.</td></tr>
+<tr><td><code>connectors/auth.py</code>, <code>rest.py</code></td><td>Logins are now sent as plain secret headers, so the connector works with either HTTP library (the Claude SDK brings <code>httpx2</code>).</td></tr>
+</tbody></table></div>
+</div>
+</section>
+
+<section class="band" id="tests">
+<div class="wrap">
+<span class="tag">426 automated tests</span>
+<h2>What each test file protects</h2>
+<p>Run them with <code>pytest</code> or from VS Code's Testing panel. They need no network and no <code>.env</code>: <code>conftest.py</code> isolates every test from your real settings.</p>
+<div class="tbl"><table class="stack">
+<thead><tr><th>Test file</th><th>Guards</th><th>Phase</th></tr></thead>
+<tbody>
+<tr><td><code>test_settings.py</code></td><td>Defaults, env overrides, <code>.env</code> reading, invalid values</td><td>1</td></tr>
+<tr><td><code>test_logging.py</code></td><td>Secrets are masked in messages and tracebacks; normal text untouched</td><td>1</td></tr>
+<tr><td><code>test_config_loader.py</code></td><td>Missing file, broken YAML, typos, auth rules, raw tokens in env fields</td><td>1</td></tr>
+<tr><td><code>test_cli.py</code></td><td><code>check-config</code> and <code>fetch</code> behave and never print secrets</td><td>1, 3</td></tr>
+<tr><td><code>test_mock_seed_data.py</code></td><td>Every defect in the answer key really exists in the data</td><td>2</td></tr>
+<tr><td><code>test_mock_source_api.py</code></td><td>Login, page-number paging, input checks, docs redirect</td><td>2</td></tr>
+<tr><td><code>test_mock_destination_api.py</code></td><td>Bearer login, offset paging, next links, duplicates served</td><td>2</td></tr>
+<tr><td><code>test_mock_faults_and_runner.py</code></td><td>Injected outages, rate limits, refusing to start without keys</td><td>2</td></tr>
+<tr><td><code>test_json_path.py</code></td><td>Dotted path lookups in nested JSON</td><td>3</td></tr>
+<tr><td><code>test_connector_auth.py</code></td><td>All four login types, missing variables, secrets hidden in <code>repr()</code></td><td>3</td></tr>
+<tr><td><code>test_pagination.py</code></td><td>Each paging strategy's next request and stop condition</td><td>3</td></tr>
+<tr><td><code>test_rest_connector.py</code></td><td>Retries, backoff, Retry-After, timeouts, every error type, host and loop guards</td><td>3</td></tr>
+<tr><td><code>test_connector_with_mock_apis.py</code></td><td>The real connector against the real mock apps, including outages</td><td>3</td></tr>
+<tr><td><code>test_mapping_transforms_and_types.py</code></td><td>Every clean-up and every type conversion and status</td><td>4</td></tr>
+<tr><td><code>test_mapping_config.py</code></td><td>Mapping rules are validated: same fields both sides, valid transforms</td><td>4</td></tr>
+<tr><td><code>test_mapping_engine.py</code></td><td>Unmappable records, statuses, variants, duplicates kept, input untouched</td><td>4</td></tr>
+<tr><td><code>test_mapping_ground_truth.py</code></td><td>Mapped seed data: clean products identical on both sides, every defect still visible</td><td>4</td></tr>
+<tr><td><code>test_comparison_engine.py</code></td><td>Each discrepancy type, tolerance, case-insensitivity, ignored fields, variants, duplicates, ordering</td><td>5</td></tr>
+<tr><td><code>test_comparison_ground_truth.py</code></td><td>The whole route on the seed data finds exactly the 13 expected discrepancies and nothing else</td><td>5</td></tr>
+<tr><td><code>test_comparison_config_and_report.py</code></td><td>Comparison settings validation, report contents, no secrets in reports, <code>compare</code> command</td><td>5</td></tr>
+<tr><td><code>test_rules_engine.py</code></td><td>Severity order, defaults for every type, every rule condition and its edges, accepted issues, verdict</td><td>6</td></tr>
+<tr><td><code>test_rules_config.py</code></td><td>Rule settings are validated: severity needed, known fields and levels, sensible ranges, unique names</td><td>6</td></tr>
+<tr><td><code>test_rules_ground_truth.py</code></td><td>Each seeded defect gets the expected severity; report, verdict and <code>--fail-on</code> exit codes</td><td>6</td></tr>
+<tr><td><code>test_mock_defects.py</code></td><td>Each defect can be switched on or off on its own; no defects gives a perfect copy</td><td>7</td></tr>
+<tr><td><code>test_e2e_scenarios.py</code></td><td>Real servers on free ports: clean and buggy syncs, every single defect, outages, timeouts, bad keys, the <code>qa</code> command and its reports</td><td>7</td></tr>
+<tr><td><code>test_investigation.py</code></td><td>Product selection and limits, key or no key, the playbook for every finding type, Claude's request and answer through a fake client, every Claude failure, nothing secret sent, findings never changed, the <code>investigate</code> command</td><td>8</td></tr>
+</tbody></table></div>
+</div>
+</section>
+
+<section class="band alt" id="tooling">
+<div class="wrap">
+<span class="tag">Running it</span>
+<h2>Tools, commands and the VS Code setup</h2>
+<div class="grid2">
+<div class="card"><h3>Commands (in the project folder, venv active)</h3>
+<pre>.\scripts\verify.ps1 -Python python   # everything, 9 checks
+python -m datasentinel.mock_apis      # start both mock APIs
+datasentinel check-config             # Phase 1
+datasentinel fetch                    # Phase 3
+datasentinel map --all                # Phase 4
+datasentinel compare                  # Phases 5 and 6
+datasentinel compare --fail-on        # exit code 3 if the gate fails
+datasentinel qa                       # Phase 7: data QA suite + JUnit report
+datasentinel investigate              # Phase 8: likely cause + fix per serious product
+pytest                                # all tests</pre></div>
+<div class="card"><h3>Supporting files</h3>
+<p><code>scripts/verify.ps1</code>: lint, tests, config check, then starts the mocks and checks fetch, retry, mapping, comparison, severity, the QA suite and the investigation live, with throwaway credentials.</p>
+<p><code>.vscode/</code>: interpreter and test discovery (<code>settings.json</code>), F5 run options (<code>launch.json</code>), the verify task (<code>tasks.json</code>), recommended extensions.</p>
+<p><code>reports/</code>: where QA reports and <code>--output</code> files go; git-ignored. <code>docs/architecture.html</code>: this guide.</p></div>
+</div>
+</div>
+</section>
+
+<section class="band" id="reading">
+<div class="wrap">
+<span class="tag">Learning the code</span>
+<h2>Read the files in the order data travels</h2>
+<ol class="steps">
+<li><code>config/datasentinel.example.yaml</code>: what DataSentinel is told to do.</li>
+<li><code>config/models.py</code>: what each YAML key means and which values are allowed.</li>
+<li><code>mock_apis/data.py</code>: the data both APIs serve and the defects hidden in it.</li>
+<li><code>connectors/rest.py</code>, then <code>pagination.py</code> and <code>auth.py</code>: how data is fetched.</li>
+<li><code>mapping/engine.py</code>, then <code>types.py</code>: how records become canonical products.</li>
+<li><code>comparison/engine.py</code>: how two canonical lists become findings.</li>
+<li><code>rules/engine.py</code>: how each finding gets its severity.</li>
+<li><code>qa_suite/test_data_integrity.py</code>: how results become pass/fail tests.</li>
+<li><code>investigation/engine.py</code>, then <code>playbook.py</code> and <code>claude.py</code>: how serious findings get explained.</li>
+<li><code>pipeline.py</code> and <code>__main__.py</code>: how the commands wire it all together.</li>
+<li><code>tests/test_e2e_scenarios.py</code>: the clearest proof that the whole route works.</li>
+</ol>
+</div>
+</section>
+
+<footer><div class="wrap">DataSentinel AI architecture guide, covering phases 1 to 8. Phase 9 adds live monitoring and a React dashboard to see all of this in a browser.</div></footer>
+</body>
+</html>

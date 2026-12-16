@@ -1,0 +1,94 @@
+{
+    "version": "2.0.0",
+    "tasks": [
+        {
+            "label": "DataSentinel: verify all phases",
+            "type": "shell",
+            "command": "powershell",
+            "args": [
+                "-NoProfile",
+                "-ExecutionPolicy",
+                "Bypass",
+                "-File",
+                "${workspaceFolder}\\scripts\\verify.ps1",
+                "-Python",
+                "${command:python.interpreterPath}"
+            ],
+            "group": {
+                "kind": "test",
+                "isDefault": true
+            },
+            "problemMatcher": []
+        },
+        {
+            "label": "DataSentinel: start demo shops and stores",
+            "type": "process",
+            "command": "${workspaceFolder}\\.venv\\Scripts\\python.exe",
+            "args": [
+                "-m",
+                "datasentinel.mock_apis",
+                "all"
+            ],
+            "options": {
+                "cwd": "${workspaceFolder}"
+            },
+            "isBackground": true,
+            "presentation": {
+                "panel": "dedicated",
+                "reveal": "always",
+                "group": "datasentinel"
+            },
+            "problemMatcher": {
+                "pattern": {
+                    "regexp": "^__never__$"
+                },
+                "background": {
+                    "activesBegin": true,
+                    "beginsPattern": "^.*$",
+                    "endsPattern": "Starting|dashboard API on"
+                }
+            }
+        },
+        {
+            "label": "DataSentinel: start dashboard",
+            "type": "process",
+            "command": "${workspaceFolder}\\.venv\\Scripts\\python.exe",
+            "args": [
+                "-m",
+                "datasentinel",
+                "serve",
+                "--demo",
+                "--interval",
+                "1"
+            ],
+            "options": {
+                "cwd": "${workspaceFolder}"
+            },
+            "isBackground": true,
+            "presentation": {
+                "panel": "dedicated",
+                "reveal": "always",
+                "group": "datasentinel"
+            },
+            "problemMatcher": {
+                "pattern": {
+                    "regexp": "^__never__$"
+                },
+                "background": {
+                    "activesBegin": true,
+                    "beginsPattern": "^.*$",
+                    "endsPattern": "Starting|dashboard API on"
+                }
+            }
+        },
+        {
+            "label": "DataSentinel: start everything",
+            "dependsOn": [
+                "DataSentinel: start demo shops and stores",
+                "DataSentinel: start dashboard"
+            ],
+            "dependsOrder": "parallel",
+            "problemMatcher": []
+        }
+    ]
+}

@@ -1,0 +1,32 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+# the built dashboard IS shipped, so `datasentinel serve` works without Node.js
+!web/dist/
+
+# Environments and secrets
+.venv/
+venv/
+.env
+.env.*
+!.env.example
+
+# Test / tooling
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Monitoring database (Phase 9)
+data/
+config/connections/
+
+# Generated reports
+reports/*
+!reports/.gitkeep
+
+# IDE (.vscode/ is shared: start tasks, debug configs, recommended extensions)
+.idea/

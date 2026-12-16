@@ -1,0 +1,85 @@
+{
+    "version": "0.2.0",
+    "configurations": [
+        {
+            "name": "DataSentinel: check-config",
+            "type": "debugpy",
+            "request": "launch",
+            "module": "datasentinel",
+            "args": ["check-config"],
+            "cwd": "${workspaceFolder}",
+            "console": "integratedTerminal",
+            "justMyCode": true
+        },
+        {
+            "name": "DataSentinel: fetch (needs mock APIs running)",
+            "type": "debugpy",
+            "request": "launch",
+            "module": "datasentinel",
+            "args": ["fetch", "--show", "2"],
+            "cwd": "${workspaceFolder}",
+            "console": "integratedTerminal",
+            "justMyCode": true
+        },
+        {
+            "name": "DataSentinel: map (needs mock APIs running)",
+            "type": "debugpy",
+            "request": "launch",
+            "module": "datasentinel",
+            "args": ["map", "--all"],
+            "cwd": "${workspaceFolder}",
+            "console": "integratedTerminal",
+            "justMyCode": true
+        },
+        {
+            "name": "DataSentinel: compare (needs mock APIs running)",
+            "type": "debugpy",
+            "request": "launch",
+            "module": "datasentinel",
+            "args": ["compare"],
+            "cwd": "${workspaceFolder}",
+            "console": "integratedTerminal",
+            "justMyCode": true
+        },
+        {
+            "name": "DataSentinel: qa suite (needs mock APIs running)",
+            "type": "debugpy",
+            "request": "launch",
+            "module": "datasentinel",
+            "args": ["qa"],
+            "cwd": "${workspaceFolder}",
+            "console": "integratedTerminal",
+            "justMyCode": true
+        },
+        {
+            "name": "DataSentinel: mock APIs (clean data, no defects)",
+            "type": "debugpy",
+            "request": "launch",
+            "module": "datasentinel.mock_apis",
+            "args": ["both", "--defects", "none"],
+            "cwd": "${workspaceFolder}",
+            "console": "integratedTerminal",
+            "justMyCode": true
+        },
+        {
+            "name": "DataSentinel: mock APIs (both)",
+            "type": "debugpy",
+            "request": "launch",
+            "module": "datasentinel.mock_apis",
+            "args": ["both"],
+            "cwd": "${workspaceFolder}",
+            "console": "integratedTerminal",
+            "justMyCode": true
+        },
+        {
+            "name": "DataSentinel: run tests",
+            "type": "debugpy",
+            "request": "launch",
+            "module": "pytest",
+            "args": ["-v"],
+            "cwd": "${workspaceFolder}",
+            "console": "integratedTerminal",
+            "justMyCode": false
+        }
+    ]
+}

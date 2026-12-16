@@ -1,0 +1,167 @@
+# DataSentinel demo connection: Gadget Hub -> Circuit Square (made-up stores).
+# Served by the drifting demo server: python -m datasentinel.mock_apis demo
+# Same mapping and rules as config/datasentinel.example.yaml; only names and URLs differ.
+# Credentials are NEVER written here (token_env names the variable in .env).
+
+project:
+  name: demo-gadgets
+  match_key: sku
+
+source:
+  name: gadgets_shop
+  base_url: http://127.0.0.1:8003/gadgets/shop
+  products_path: /products
+  items_path: items
+  timeout_seconds: 10
+  auth:
+    type: api_key
+    header_name: X-API-Key
+    token_env: SOURCE_API_KEY
+  pagination:
+    type: page
+    page_param: page
+    page_size_param: page_size
+    page_size: 5
+  retry:
+    max_attempts: 3
+    backoff_seconds: 0.5
+
+destination:
+  name: gadgets_marketplace
+  base_url: http://127.0.0.1:8003/gadgets/market
+  products_path: /api/v1/items
+  items_path: data
+  timeout_seconds: 10
+  auth:
+    type: bearer
+    token_env: DESTINATION_API_TOKEN
+  pagination:
+    type: next_link
+    page_size_param: limit
+    page_size: 4
+    next_link_path: links.next
+  retry:
+    max_attempts: 3
+    backoff_seconds: 0.5
+
+# ---------------------------------------------------------------------------
+# Field mapping (Phase 4): how each API's records map onto one canonical model.
+# Both sides must map the same canonical field names.
+#   type      canonical type: string | integer | decimal | boolean | object
+#   raw_type  JSON type the API should send (default follows `type`; decimal -> number).
+#             A different JSON type is reported as a type mismatch, never silently fixed.
+#   transforms (strings only): strip, lower, upper, collapse_whitespace,
+#             {replace: {old: "...", new: "..."}}  -- normalise representation only.
+# ---------------------------------------------------------------------------
+mapping:
+  source:
+    match_key: {path: sku, transforms: [strip, upper]}
+    fields:
+      name:     {path: name, type: string}
+      price:    {path: price, type: decimal}
+      currency: {path: currency, type: string, transforms: [upper]}
+      stock:    {path: stock, type: integer}
+      brand:    {path: brand, type: string}
+      category: {path: category, type: string, transforms: [{replace: {old: "/", new: " > "}}]}
+    variants:
+      path: variants
+      match_key: {path: sku, transforms: [strip, upper]}
+      fields:
+        price:      {path: price, type: decimal}
+        stock:      {path: stock, type: integer}
+        attributes: {path: attributes, type: object}
+
+  destination:
+    match_key: {path: product_code, transforms: [strip, upper]}
+    fields:
+      name:     {path: title, type: string}
+      price:    {path: pricing.amount, type: decimal, raw_type: string}  # API sends "199.99"
+      currency: {path: pricing.currency, type: string, transforms: [upper]}
+      stock:    {path: inventory.quantity, type: integer}
+      brand:    {path: manufacturer, type: string}
+      category: {path: category_path, type: string}
+    variants:
+      path: options
+      match_key: {path: option_code, transforms: [strip, upper]}
+      fields:
+        price:      {path: pricing.amount, type: decimal, raw_type: string}
+        stock:      {path: inventory.quantity, type: integer}
+        attributes: {path: attributes, type: object}
+
+# ---------------------------------------------------------------------------
+# Comparison (Phase 5): deterministic rules for comparing canonical values.
+# Defaults are exact. Field names refer to the canonical names above.
+# ---------------------------------------------------------------------------
+comparison:
+  decimal_tolerance: 0          # absolute difference allowed for decimals, e.g. 0.01
+  case_insensitive_fields: []   # e.g. [brand]
+  ignore_fields: []             # e.g. [name]
+  compare_variants: true
+
+# Phase 6: business rules and severity.
+# Levels: critical > high > medium > low > info.
+# For each discrepancy the rules below are checked top to bottom; the first rule whose
+# conditions ALL hold decides. If none matches, the type's default severity is used
+# (built-in defaults, overridable in type_severity). Conditions you leave out match anything.
+#   types / fields / skus ("SKU-10*") / level (any|product|variant)
+#   min_pct_diff / max_pct_diff  (% of the source value, inclusive)
+#   min_abs_diff / max_abs_diff  (absolute difference, inclusive)
+#   became_zero: true            (source > 0, destination 0)
+# Numeric conditions only apply to value_mismatch between two numbers.
+rules:
+  fail_on: high                 # quality gate: FAIL if any issue is high or worse
+  type_severity: {}             # e.g. {unexpected_in_destination: high}
+  rules:
+    - name: stock-dropped-to-zero
+      description: Shown as sold out on the marketplace while the shop has stock; lost sales.
+      types: [value_mismatch]
+      fields: [stock]
+      became_zero: true
+      severity: critical
+    - name: price-off-over-5-percent
+      description: Customers see a clearly wrong price; revenue loss or complaints.
+      fields: [price]
+      min_pct_diff: 5
+      severity: critical
+    - name: price-small-drift
+      description: Small price difference, often rounding or a delayed update.
+      fields: [price]
+      max_pct_diff: 5
+      severity: medium
+    - name: stock-mismatch
+      description: Stock differs; risk of overselling or of missed sales.
+      types: [value_mismatch]
+      fields: [stock]
+      severity: high
+    - name: wrong-category
+      description: Listed in the wrong category; customers struggle to find it.
+      types: [value_mismatch]
+      fields: [category]
+      severity: medium
+    - name: brand-text-differs
+      description: Brand spelling differs; usually cosmetic, but hurts search and filters.
+      types: [value_mismatch]
+      fields: [brand]
+      severity: low
+    # Example of an accepted (known) issue: reported, but not counted by the gate.
+    # - name: marketplace-test-listing
+    #   description: SKU-9999 is a known marketplace-only test listing.
+    #   types: [unexpected_in_destination]
+    #   skus: ["SKU-9999"]
+    #   suppress: true
+
+# Phase 8: explain the likely cause of serious findings.
+# AI only explains: detection and severity above stay deterministic.
+# provider: auto     -> Claude if the env var named in api_key_env is set, else the playbook
+#           claude   -> always Claude (also works after `ant auth login`, no env var needed)
+#           playbook -> built-in offline explanations, nothing leaves this machine
+# With Claude, product data for the selected findings (SKUs, field values) is sent to
+# the Anthropic API. URLs, headers and credentials are never sent.
+investigation:
+  provider: auto
+  model: claude-opus-5-5
+  api_key_env: ANTHROPIC_API_KEY     # the variable NAME; the key itself goes in .env
+  effort: medium
+  min_severity: high                 # explain products with high or critical findings
+  max_products: 10                   # cost guard: at most this many Claude calls per run
+  timeout_seconds: 60
